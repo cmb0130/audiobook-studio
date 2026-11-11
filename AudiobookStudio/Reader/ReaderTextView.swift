@@ -70,7 +70,7 @@ struct ReaderTextView: UIViewRepresentable {
         weak var textView: UITextView?
         var signature = ""
         var scrollToken = ""
-        var slices: [Slice] = []
+        fileprivate var slices: [Slice] = []
         var highlightedRange: NSRange?
 
         init(parent: ReaderTextView) {
