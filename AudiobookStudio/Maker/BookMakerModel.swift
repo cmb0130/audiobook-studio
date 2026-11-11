@@ -169,26 +169,29 @@ final class BookMakerModel: ObservableObject {
             let batches = QuoteWorkPlanner.batches(works)
             progressText = works.isEmpty ? "No quoted speech. Preparing the narrator." : "Finding speakers…"
             if !works.isEmpty {
+                var progress = checkpoint
                 try await AttributionRunner.attribute(
                     batches: batches,
-                    checkpoint: &checkpoint,
+                    checkpoint: &progress,
                     client: http,
                     scheduler: WallClockDelay(),
                     apiKey: openAI,
                     model: MakerPreferences.chatModel
                 )
+                checkpoint = progress
                 persistCheckpoint()
-                throwIfCancelled()
+                try throwIfCancelled()
                 let names = ["Narrator"] + uniqueSpeakers()
                 progressText = "Describing the cast…"
                 try await AttributionRunner.buildCast(
                     names: names,
-                    checkpoint: &checkpoint,
+                    checkpoint: &progress,
                     client: http,
                     scheduler: WallClockDelay(),
                     apiKey: openAI,
                     model: MakerPreferences.chatModel
                 )
+                checkpoint = progress
             } else {
                 checkpoint.cast = [CastMember(name: "Narrator", gender: "unspecified", age: "adult", tone: "calm")]
             }
@@ -232,14 +235,14 @@ final class BookMakerModel: ObservableObject {
             let orderedChapters = book.chapters.sorted { $0.index < $1.index }
             var manifestChapters: [ManifestChapterInput] = []
             for (offset, chapter) in orderedChapters.enumerated() {
-                throwIfCancelled()
+                try throwIfCancelled()
                 let chapterSegments = chapters[chapter.index] ?? []
                 progressText = "Speaking \(chapter.title)"
                 progressFraction = Double(offset) / Double(max(orderedChapters.count, 1))
                 var inputs: [ManifestSegmentInput] = []
                 var clipFiles: [URL] = []
                 for segment in chapterSegments {
-                    throwIfCancelled()
+                    try throwIfCancelled()
                     let speaker = segment.kind == .narration ? "Narrator" : (checkpoint.attributions[segment.id] ?? "Unknown")
                     let voice = choice[speaker] ?? choice["Narrator"] ?? voices.first?.id ?? "alloy"
                     let clip = clips.appendingPathComponent(segment.id.replacingOccurrences(of: "/", with: "-") + ".m4a")
@@ -295,7 +298,7 @@ final class BookMakerModel: ObservableObject {
         let chunks = SpeechTextChunker.chunks(text)
         var parts: [URL] = []
         for (index, chunk) in chunks.enumerated() {
-            throwIfCancelled()
+            try throwIfCancelled()
             let request: HTTPRequest
             let secret: String
             switch provider {
