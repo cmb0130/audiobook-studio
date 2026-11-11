@@ -81,7 +81,7 @@ final class RemoteCommandRouter {
         }
     }
 
-    private func perform(_ body: (PlaybackController) -> Void) -> MPRemoteCommandHandlerStatus {
+    private func perform(_ body: @escaping (PlaybackController) -> Void) -> MPRemoteCommandHandlerStatus {
         let run = { () -> Bool in
             guard let player = self.player else { return false }
             body(player)
