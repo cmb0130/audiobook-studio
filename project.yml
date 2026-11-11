@@ -63,10 +63,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alessandrochan.audiobookstudio.tests
+        PRODUCT_NAME: AudiobookStudioTests
         GENERATE_INFOPLIST_FILE: YES
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-        TEST_HOST: ""
-        BUNDLE_LOADER: ""
+        ONLY_ACTIVE_ARCH: YES
         CODE_SIGN_STYLE: Automatic
 
 schemes:

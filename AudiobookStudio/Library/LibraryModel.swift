@@ -51,7 +51,7 @@ final class LibraryModel: ObservableObject {
                 let name = url.lastPathComponent
                 if name.hasPrefix(".") || name == "__MACOSX" { continue }
                 var isDirectory: ObjCBool = false
-                FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+                _ = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
                 if !isDirectory.boolValue && url.pathExtension.lowercased() == "zip" {
                     pending.append(url)
                 } else if isDirectory.boolValue,
@@ -75,21 +75,22 @@ final class LibraryModel: ObservableObject {
         let removeSource = Self.isInsideDocuments(url)
         isImporting = true
         let repository = repository
-        Task.detached {
-            defer {
-                if scoped {
-                    url.stopAccessingSecurityScopedResource()
+        Task {
+            let message: String? = await Task.detached {
+                do {
+                    _ = try repository.importPackage(at: url)
+                    if removeSource {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                    return nil as String?
+                } catch {
+                    return error.localizedDescription
                 }
+            }.value
+            if scoped {
+                url.stopAccessingSecurityScopedResource()
             }
-            do {
-                _ = try repository.importPackage(at: url)
-                if removeSource {
-                    try? FileManager.default.removeItem(at: url)
-                }
-                await self.finishImport(key: key, error: nil)
-            } catch {
-                await self.finishImport(key: key, error: error.localizedDescription)
-            }
+            self.finishImport(key: key, error: message)
         }
     }
 

@@ -57,6 +57,19 @@ jobs:
           set -euo pipefail
           UDID="$(python3 - <<'PY'
           import json, subprocess, sys
+
+          def version_tuple(value):
+              parts = []
+              for piece in value.split("."):
+                  if piece.isdigit():
+                      parts.append(int(piece))
+              return tuple(parts)
+
+          sdk = subprocess.check_output(
+              ["xcodebuild", "-version", "-sdk", "iphonesimulator", "SDKVersion"],
+              text=True,
+          ).strip()
+          sdk_version = version_tuple(sdk)
           raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
           data = json.loads(raw)
           iphones = []
@@ -64,6 +77,9 @@ jobs:
               if "iOS" not in runtime:
                   continue
               version = runtime.split("iOS-")[-1].replace("-", ".")
+              parsed = version_tuple(version)
+              if not parsed or not sdk_version or parsed[0] != sdk_version[0] or parsed > sdk_version:
+                  continue
               for device in devices:
                   if not device.get("isAvailable", True):
                       continue
@@ -73,16 +89,16 @@ jobs:
                   penalty = 0
                   if "SE" in name:
                       penalty += 3
-                  if "Pro" in name:
+                  if "Pro" in name or "Air" in name:
                       penalty += 1
                   if "Max" in name or "Plus" in name:
                       penalty += 1
-                  iphones.append((version, -penalty, name, device["udid"]))
+                  iphones.append((parsed, -penalty, name, version, device["udid"]))
           if not iphones:
-              sys.exit("No available iPhone simulator")
+              sys.exit(f"No iPhone simulator for the selected Xcode SDK ({sdk})")
           iphones.sort(reverse=True)
-          version, _, name, udid = iphones[0]
-          print(f"{name} iOS {version}", file=sys.stderr)
+          _, _, name, version, udid = iphones[0]
+          print(f"{name} iOS {version} (SDK {sdk})", file=sys.stderr)
           print(udid)
           PY
           )"
@@ -96,10 +112,11 @@ jobs:
           xcodebuild test \
             -project AudiobookStudio.xcodeproj \
             -scheme AudiobookStudio \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }},arch=arm64" \
             -derivedDataPath build/DerivedData \
             -parallel-testing-enabled NO \
-            COMPILER_INDEX_STORE_ENABLE=NO
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES
 
       - name: Unsigned Release IPA
         run: |
@@ -117,6 +134,10 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             DEBUG_INFORMATION_FORMAT=dwarf
           APP="build/DerivedData/Build/Products/Release-iphoneos/AudiobookStudio.app"
+          if [[ ! -d "$APP" ]]; then
+            APP="$(find build/DerivedData/Build/Products -type d -name 'AudiobookStudio.app' -path '*iphoneos*' | head -n 1)"
+          fi
+          test -n "$APP"
           test -d "$APP"
           rm -rf build/Payload build/AudiobookStudio.ipa
           mkdir -p build/Payload
