@@ -1,0 +1,156 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Cache XcodeGen
+        id: xcodegen-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/xcodegen-bin
+          key: xcodegen-2.46.0-macos
+
+      - name: Install XcodeGen
+        if: steps.xcodegen-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/xcodegen-bin"
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          rm -rf /tmp/xcodegen-extract
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-extract
+          BIN="$(find /tmp/xcodegen-extract -type f -name xcodegen | head -n 1)"
+          test -n "$BIN"
+          cp "$BIN" "$HOME/xcodegen-bin/xcodegen"
+          chmod +x "$HOME/xcodegen-bin/xcodegen"
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          "$HOME/xcodegen-bin/xcodegen" --version
+          "$HOME/xcodegen-bin/xcodegen" generate --spec project.yml
+          xcodebuild -project AudiobookStudio.xcodeproj -list
+
+      - name: Choose simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          UDID="$(python3 - <<'PY'
+          import json, subprocess, sys
+
+          def version_tuple(value):
+              parts = []
+              for piece in value.split("."):
+                  if piece.isdigit():
+                      parts.append(int(piece))
+              return tuple(parts)
+
+          sdk = subprocess.check_output(
+              ["xcodebuild", "-version", "-sdk", "iphonesimulator", "SDKVersion"],
+              text=True,
+          ).strip()
+          sdk_version = version_tuple(sdk)
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+          data = json.loads(raw)
+          iphones = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              version = runtime.split("iOS-")[-1].replace("-", ".")
+              parsed = version_tuple(version)
+              if not parsed or not sdk_version or parsed[0] != sdk_version[0] or parsed > sdk_version:
+                  continue
+              for device in devices:
+                  if not device.get("isAvailable", True):
+                      continue
+                  name = device.get("name", "")
+                  if not name.startswith("iPhone"):
+                      continue
+                  penalty = 0
+                  if "SE" in name:
+                      penalty += 3
+                  if "Pro" in name or "Air" in name:
+                      penalty += 1
+                  if "Max" in name or "Plus" in name:
+                      penalty += 1
+                  iphones.append((parsed, -penalty, name, version, device["udid"]))
+          if not iphones:
+              sys.exit(f"No iPhone simulator for the selected Xcode SDK ({sdk})")
+          iphones.sort(reverse=True)
+          _, _, name, version, udid = iphones[0]
+          print(f"{name} iOS {version} (SDK {sdk})", file=sys.stderr)
+          print(udid)
+          PY
+          )"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using simulator $UDID"
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild test \
+            -project AudiobookStudio.xcodeproj \
+            -scheme AudiobookStudio \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }},arch=arm64" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES
+
+      - name: Unsigned Release IPA
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project AudiobookStudio.xcodeproj \
+            -scheme AudiobookStudio \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf
+          APP="build/DerivedData/Build/Products/Release-iphoneos/AudiobookStudio.app"
+          if [[ ! -d "$APP" ]]; then
+            APP="$(find build/DerivedData/Build/Products -type d -name 'AudiobookStudio.app' -path '*iphoneos*' | head -n 1)"
+          fi
+          test -n "$APP"
+          test -d "$APP"
+          rm -rf build/Payload build/AudiobookStudio.ipa
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          rm -rf build/Payload/AudiobookStudio.app/_CodeSignature
+          (cd build && zip -r -y -q AudiobookStudio.ipa Payload)
+          unzip -l build/AudiobookStudio.ipa | head -n 20
+          test -s build/AudiobookStudio.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudiobookStudio-ipa
+          path: build/AudiobookStudio.ipa
+          if-no-files-found: error
+          compression-level: 0
