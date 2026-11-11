@@ -1,0 +1,90 @@
+name: AudiobookStudio
+options:
+  bundleIdPrefix: com.alessandrochan
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  AudiobookStudioCore:
+    path: Core
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    COMPILER_INDEX_STORE_ENABLE: NO
+
+targets:
+  AudiobookStudio:
+    type: application
+    platform: iOS
+    sources:
+      - path: AudiobookStudio
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: AudiobookStudioCore
+        product: AudiobookStudioCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alessandrochan.audiobookstudio
+        PRODUCT_NAME: AudiobookStudio
+        INFOPLIST_FILE: AudiobookStudio/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        ENABLE_PREVIEWS: NO
+
+  AudiobookStudioTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Core/Tests/AudiobookStudioCoreTests
+        excludes:
+          - Fixtures/**
+      - path: Core/Tests/AudiobookStudioCoreTests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: AudiobookStudioCore
+        product: AudiobookStudioCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alessandrochan.audiobookstudio.tests
+        GENERATE_INFOPLIST_FILE: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+        CODE_SIGN_STYLE: Automatic
+
+schemes:
+  AudiobookStudio:
+    build:
+      targets:
+        AudiobookStudio: [run, archive]
+        AudiobookStudioTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: AudiobookStudioTests
+          parallelizable: false
+    archive:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Debug
