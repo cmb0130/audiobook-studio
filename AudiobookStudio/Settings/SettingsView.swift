@@ -183,7 +183,7 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    private func test(account: String, request: (String) -> HTTPRequest) {
+    private func test(account: String, request: @escaping (String) -> HTTPRequest) {
         guard let key = storedKey(account) else {
             status = "Save a key before testing it."
             return
