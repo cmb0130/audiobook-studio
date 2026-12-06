@@ -3,8 +3,15 @@ name: iOS
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag for a prerelease (for example v0.2.0). Leave empty to build only."
+        required: false
+        type: string
 
 concurrency:
   group: ios-${{ github.workflow }}-${{ github.ref }}
@@ -154,3 +161,64 @@ jobs:
           path: build/AudiobookStudio.ipa
           if-no-files-found: error
           compression-level: 0
+
+  release:
+    name: Publish prerelease
+    needs: build
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: AudiobookStudio-ipa
+          path: dist
+
+      - name: Check the package
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$(echo "${INPUT_TAG:-}" | tr -d '[:space:]')"
+          else
+            TAG="$REF_NAME"
+          fi
+          test -n "$TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          test -f dist/AudiobookStudio.ipa
+          mv dist/AudiobookStudio.ipa "dist/AudiobookStudio-${TAG}.ipa"
+          SIZE="$(wc -c < "dist/AudiobookStudio-${TAG}.ipa")"
+          echo "IPA size ${SIZE} bytes"
+          test "$SIZE" -gt 100000
+          unzip -l "dist/AudiobookStudio-${TAG}.ipa" | grep -E 'Payload/.+\.app/'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          Audiobook Studio is a personal iPhone player for full-cast audiobooks. The book stays on screen and the current passage is highlighted in time with the audio. You can also make an audiobook on the phone from an EPUB, PDF, or text file, using your own API key.
+
+          This build is unsigned. Install the .ipa with AltStore or AltServer (a free Apple ID is enough; refresh it within 7 days).
+          EOF
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            gh release create "$TAG" "dist/AudiobookStudio-${TAG}.ipa" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Audiobook Studio $TAG" \
+              --prerelease \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" "dist/AudiobookStudio-${TAG}.ipa" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Audiobook Studio $TAG" \
+              --prerelease \
+              --notes-file release-notes.md
+          fi
