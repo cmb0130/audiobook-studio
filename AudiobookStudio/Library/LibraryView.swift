@@ -6,6 +6,9 @@ struct LibraryView: View {
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showImporter = false
+    @State private var showMaker = false
+    @State private var showSettings = false
+    @State private var resumeJob: URL?
 
     var body: some View {
         NavigationStack {
@@ -41,14 +44,30 @@ struct LibraryView: View {
             }
             .navigationTitle("Audiobook Studio")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        showImporter = true
+                        showSettings = true
                     } label: {
-                        Label("Import", systemImage: "plus")
+                        Label("API keys", systemImage: "key")
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button {
+                            showMaker = true
+                            resumeJob = nil
+                        } label: {
+                            Label("Make audiobook", systemImage: "waveform")
+                        }
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Label("Import package", systemImage: "square.and.arrow.down")
+                        }
+                    } label: {
+                        Label("Add", systemImage: "plus")
                     }
                     .disabled(library.isImporting)
-                    .accessibilityLabel("Import book")
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -89,6 +108,28 @@ struct LibraryView: View {
                 Text(library.importError ?? "")
             }
             .onOpenURL { library.importURL($0) }
+            .sheet(isPresented: $showSettings) {
+                NavigationStack { SettingsView() }
+            }
+            .sheet(isPresented: $showMaker, onDismiss: { library.reload() }) {
+                BookMakerView(library: library.repository, resume: resumeJob) { _ in
+                    library.reload()
+                }
+            }
+            .safeAreaInset(edge: .top) {
+                if let job = ProductionJobStore.incompleteJobs().first, !showMaker {
+                    Button {
+                        resumeJob = job
+                        showMaker = true
+                    } label: {
+                        Text("Resume unfinished audiobook")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .background(.ultraThinMaterial)
+                }
+            }
             .onAppear {
                 library.reload()
                 library.ingestDocuments()
@@ -109,19 +150,26 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
             Text("No audiobooks yet")
                 .font(.title2.weight(.semibold))
-            Text("Import a book package, or drop a .zip into this app’s folder in the Files app. Everything stays on this phone.")
+            Text("Make an audiobook from an EPUB, PDF, or text file, or import a finished package. You can also drop a .zip into this app’s folder in the Files app.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button {
-                showImporter = true
+                resumeJob = nil
+                showMaker = true
             } label: {
-                Text("Import package")
+                Text("Make audiobook")
                     .font(.headline)
                     .frame(minWidth: 180, minHeight: 52)
             }
             .buttonStyle(.borderedProminent)
             .padding(.top, 8)
+            Button {
+                showImporter = true
+            } label: {
+                Text("Import package")
+                    .font(.headline)
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

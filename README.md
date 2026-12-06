@@ -59,6 +59,16 @@ Import from the library with **+** (a `.zip` or a folder), or copy a package int
 
 A zip has to be a normal (non-ZIP64) archive using store or deflate, which is what `zip` and Python’s `zipfile` produce. Very large books can be imported as a folder instead of a zip.
 
+## Make an audiobook on the phone
+
+API keys live in Settings and are stored in the iOS Keychain. They are not written to UserDefaults, the library folder, or the log. OpenAI is the default for naming speakers and for speech. ElevenLabs is optional and is used only as the voice provider. Test key checks the account without starting a book. Delete key removes it.
+
+Choose Make audiobook, then an EPUB, PDF, or text file. The app splits it into chapters on the phone. EPUB uses the spine and table of contents. PDF and text files look for chapter headings. Pick the chapters, then review the cost estimate. The prices are in `Core/Sources/AudiobookStudioCore/Pricing.swift`, with the page they came from and the date they were checked. No speech or chat request is sent until you tap Make audiobook.
+
+The chat model defaults to `gpt-4.1-mini`. Speech defaults to `tts-1`, which is priced per character. You can change either id in Settings. After speakers are named, the cast screen lets you change a voice before rendering. Each chapter becomes one m4a plus a timing file in the same package format the player already opens.
+
+A job saves its place after every batch and every spoken segment. If the app is closed, Resume unfinished audiobook on the library continues it. Cancel leaves that saved place intact.
+
 ## Listening
 
 Open a book to resume at the saved chapter and time. Nothing starts playing until you hit play.
